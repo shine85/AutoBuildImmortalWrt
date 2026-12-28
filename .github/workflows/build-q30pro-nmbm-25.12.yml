@@ -1,0 +1,97 @@
+name: Build Q30 Pro NMBM 25.12
+
+# JCG Q30 Pro + hanwckf U-Boot (NMBM, ubi 113152k) source build.
+# Manual trigger only; does not interfere with scheduled ImageBuilder workflows.
+
+on:
+  workflow_dispatch:
+    inputs:
+      chasey_ref:
+        description: "chasey-dev/immortalwrt-mt798x-rebase commit or branch"
+        required: true
+        default: "0d8b624d6d33f7ba371086734201870839bef5de"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk \
+            gcc-multilib gettext git libncurses-dev libssl-dev \
+            python3-setuptools rsync swig unzip zlib1g-dev file wget curl \
+            libelf-dev autoconf automake libtool pkg-config ccache \
+            device-tree-compiler u-boot-tools
+
+      - name: Clone chasey source (pinned)
+        run: |
+          git clone https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git src
+          cd src
+          git checkout "${{ inputs.chasey_ref }}"
+          git rev-parse HEAD
+
+      - name: Patch DTS for NMBM and add Nikki feed
+        run: |
+          cd src
+          bash "$GITHUB_WORKSPACE/mediatek-filogic/q30pro-nmbm/prepare.sh"
+          git diff
+
+      - name: Update and install feeds
+        run: |
+          cd src
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          git -C feeds/nikki rev-parse HEAD || true
+
+      - name: Configure (single device jcg_q30-pro + Nikki)
+        run: |
+          cd src
+          cp "$GITHUB_WORKSPACE/mediatek-filogic/q30pro-nmbm/mt7981-ax3000.config" .config
+          make defconfig
+          grep -E "DEVICE_jcg_q30-pro|PACKAGE_nikki|PACKAGE_luci-app-nikki|PACKAGE_mihomo" .config || true
+
+      - name: Download sources
+        run: |
+          cd src
+          make download -j"$(nproc)" || make download -j1 V=s
+
+      - name: Build firmware
+        run: |
+          cd src
+          make -j"$(nproc)" || make -j1 V=s
+
+      - name: Verify image (DTB NMBM + Nikki manifest)
+        run: |
+          cd src
+          ls -lah bin/targets/mediatek/filogic/
+          ITB=$(ls bin/targets/mediatek/filogic/*jcg_q30-pro*squashfs-sysupgrade.itb)
+          echo "ITB=$ITB"
+          dumpimage -l "$ITB" || true
+          grep -E "nikki|mihomo" bin/targets/mediatek/filogic/*.manifest
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp "$ITB" "$GITHUB_WORKSPACE/out/"
+          cp bin/targets/mediatek/filogic/*.manifest "$GITHUB_WORKSPACE/out/" || true
+          cd "$GITHUB_WORKSPACE/out"
+          sha256sum *.itb | tee sha256sums.txt
+          ls -lah
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: q30pro-nmbm-25.12
+          path: out/
+          if-no-files-found: error
