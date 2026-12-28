@@ -12,7 +12,7 @@ on:
         default: "0d8b624d6d33f7ba371086734201870839bef5de"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -44,7 +44,10 @@ jobs:
           git checkout "${{ inputs.chasey_ref }}"
           git rev-parse HEAD
 
-      - name: Patch DTS for NMBM and add Nikki feed
+      - name: Set AutoUpdate timestamp
+        run: echo "AUTOUPDATE_TS=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Patch DTS for NMBM, feeds and AutoUpdate overlay
         run: |
           cd src
           bash "$GITHUB_WORKSPACE/mediatek-filogic/q30pro-nmbm/prepare.sh"
@@ -88,6 +91,34 @@ jobs:
           cd "$GITHUB_WORKSPACE/out"
           sha256sum *.itb | tee sha256sums.txt
           ls -lah
+
+      - name: Prepare AutoUpdate release asset (.itb)
+        run: |
+          export TARGET_DIR="$GITHUB_WORKSPACE/src/bin/targets/mediatek/filogic"
+          export PROFILE="jcg_q30-pro"
+          export LUCI_EDITION="25.12"
+          export TARGET_BOARD="mediatek"
+          bash "$GITHUB_WORKSPACE/shell/publish-autoupdate.sh" prepare
+          ls -lah "$GITHUB_WORKSPACE/autoupdate-dist"
+
+      - name: Publish AutoUpdate channel
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: Update-mediatek-jcg_q30-pro
+          name: AutoUpdate jcg_q30-pro 25.12
+          make_latest: false
+          files: |
+            ${{ github.workspace }}/autoupdate-dist/*.itb
+          token: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload AutoUpdate zzz_api
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATE_TAG: Update-mediatek-jcg_q30-pro
+        run: bash "$GITHUB_WORKSPACE/shell/publish-autoupdate.sh" index
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
