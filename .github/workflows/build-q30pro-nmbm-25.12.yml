@@ -57,6 +57,9 @@ jobs:
         run: |
           cd src
           ./scripts/feeds update -a
+          # luci-light 强制依赖 Bootstrap，单独关闭配置项会被 make defconfig 重新选中。
+          sed -i 's/+luci-theme-bootstrap\([[:space:]]\)/+luci-theme-argon\1/' feeds/luci/collections/luci-light/Makefile
+          ./scripts/feeds update -i luci
           ./scripts/feeds install -a
           git -C feeds/nikki rev-parse HEAD || true
 
@@ -65,6 +68,10 @@ jobs:
           cd src
           cp "$GITHUB_WORKSPACE/mediatek-filogic/q30pro-nmbm/mt7981-ax3000.config" .config
           make defconfig
+          if grep -E '^CONFIG_PACKAGE_luci-theme-bootstrap(-mod)?=y$' .config; then
+            echo '::error::Bootstrap 仍被依赖选中，请检查 LuCI 软件源。'
+            exit 1
+          fi
           grep -E "DEVICE_jcg_q30-pro|PACKAGE_nikki|PACKAGE_luci-app-nikki|PACKAGE_mihomo" .config || true
 
       - name: Download sources
@@ -85,6 +92,12 @@ jobs:
           echo "ITB=$ITB"
           dumpimage -l "$ITB" || true
           grep -E "nikki|mihomo" bin/targets/mediatek/filogic/*.manifest
+          themes=$(awk '$1 ~ /^luci-theme-/ { print $1 }' bin/targets/mediatek/filogic/*.manifest | LC_ALL=C sort -u)
+          printf 'LuCI themes\n%s\n' "$themes"
+          if [[ "$themes" != $'luci-theme-argon\nluci-theme-kucat' ]]; then
+            echo '::error::Q30 Pro 固件必须且只能包含 Argon 和酷猫两个主题。'
+            exit 1
+          fi
           mkdir -p "$GITHUB_WORKSPACE/out"
           cp "$ITB" "$GITHUB_WORKSPACE/out/"
           cp bin/targets/mediatek/filogic/*.manifest "$GITHUB_WORKSPACE/out/" || true
