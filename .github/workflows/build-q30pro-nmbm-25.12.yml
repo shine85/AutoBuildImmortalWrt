@@ -14,6 +14,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+    group: build-q30pro-nmbm-25.12
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -114,6 +118,13 @@ jobs:
           bash "$GITHUB_WORKSPACE/shell/publish-autoupdate.sh" prepare
           ls -lah "$GITHUB_WORKSPACE/autoupdate-dist"
 
+      - name: Clean old AutoUpdate assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view Update-mediatek-jcg_q30-pro --json assets --jq '.assets[].name' 2>/dev/null | while read -r a; do
+            case "$a" in *.itb) gh release delete-asset Update-mediatek-jcg_q30-pro "$a" -y ;; esac
+          done || true
       - name: Publish AutoUpdate channel
         uses: softprops/action-gh-release@v3
         with:
