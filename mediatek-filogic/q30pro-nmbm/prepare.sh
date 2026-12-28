@@ -32,7 +32,7 @@ grep -B1 -A1 'label = "ubi"' "$DTS"
 for feed in \
   "src-git nikki https://github.com/nikkinikki-org/OpenWrt-nikki.git;main" \
   "src-git passwall_packages https://github.com/xiaorouji/openwrt-passwall-packages.git;main" \
-  "src-git passwall2 https://github.com/xiaorouji/openwrt-passwall2.git;main"; do
+  "src-git passwall2 https://github.com/Openwrt-Passwall/openwrt-passwall2.git;main"; do
   name=$(echo "$feed" | awk '{print $2}')
   grep -q "^src-git $name " feeds.conf.default || echo "$feed" >> feeds.conf.default
 done
