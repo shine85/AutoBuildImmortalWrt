@@ -13,16 +13,18 @@ prepare() {
   mkdir -p "$dist"
 
   local src
-  src="$(find "$target_dir" -type f -name '*sysupgrade.bin' ! -name '*factory*' | head -n 1)"
+  src="$(find "$target_dir" -type f \( -name '*sysupgrade.bin' -o -name '*sysupgrade.itb' \) ! -name '*factory*' | head -n 1)"
   if [ -z "$src" ]; then
-    echo "❌ 未找到 sysupgrade.bin: $target_dir"
+    echo "❌ 未找到 sysupgrade.bin/.itb: $target_dir"
     find "$target_dir" -type f | head -n 50
     exit 1
   fi
 
   local hash
   hash="$(md5sum "$src" | cut -c1-3)$(sha256sum "$src" | cut -c1-3)"
-  local name="${edition}-Immortalwrt-${profile}-${ts}-sysupgrade-${hash}.bin"
+  local suffix=".${src##*.}"
+
+  local name="${edition}-Immortalwrt-${profile}-${ts}-sysupgrade-${hash}${suffix}"
   cp -f "$src" "$dist/$name"
   echo "UPDATE_TAG=Update-${board}-${profile}" >> "$GITHUB_ENV"
   echo "AUTOUPDATE_FILE=$name" >> "$GITHUB_ENV"

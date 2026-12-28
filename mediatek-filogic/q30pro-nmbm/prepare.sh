@@ -41,3 +41,34 @@ cat feeds.conf.default
 # 3. KuCat theme + config (fei's 23.05 default theme, sirpdboy, master = latest LuCI).
 [ -d package/luci-theme-kucat ] || git clone --depth=1 https://github.com/sirpdboy/luci-theme-kucat.git package/luci-theme-kucat
 [ -d package/luci-app-kucat-config ] || git clone --depth=1 https://github.com/sirpdboy/luci-app-kucat-config.git package/luci-app-kucat-config
+
+# 4. AutoUpdate online upgrade (fei's 23.05 script-installed luci-app-autoupdate),
+#    aligned for 25.12 .itb: suffix .itb, edition 25.12, tag Update-mediatek-jcg_q30-pro.
+AUTOUPDATE_TS="${AUTOUPDATE_TS:-$(date +%s)}"
+rm -rf /tmp/src-autoupdate
+git clone --depth=1 --branch=main https://github.com/281677160/luci-app-autoupdate.git /tmp/src-autoupdate
+mkdir -p files/etc/init.d files/etc/config files/etc/uci-defaults \
+  files/usr/lib/lua/luci/controller files/usr/lib/lua/luci/model/cbi/autoupdate \
+  files/usr/lib/lua/luci/view/autoupdate
+cp -a /tmp/src-autoupdate/root/etc/init.d/autoupdate files/etc/init.d/autoupdate
+cp -a /tmp/src-autoupdate/root/etc/config/autoupdate files/etc/config/autoupdate
+cp -a /tmp/src-autoupdate/root/etc/uci-defaults/40_luci-app-autoupdate files/etc/uci-defaults/40_luci-app-autoupdate
+cp -a /tmp/src-autoupdate/root/usr/. files/usr/
+cp -a /tmp/src-autoupdate/luasrc/controller/autoupdate.lua files/usr/lib/lua/luci/controller/autoupdate.lua
+cp -a /tmp/src-autoupdate/luasrc/model/cbi/autoupdate/autoupdate.lua files/usr/lib/lua/luci/model/cbi/autoupdate/autoupdate.lua
+chmod 755 files/etc/init.d/autoupdate files/usr/bin/AutoUpdate files/usr/bin/AutoUpgrade \
+  files/etc/uci-defaults/40_luci-app-autoupdate
+cat > files/etc/openwrt_update <<EOF2
+GITHUB_LINK="https://github.com/shine85/AutoBuildImmortalWrt"
+FIRMWARE_VERSION="Immortalwrt-jcg_q30-pro-${AUTOUPDATE_TS}"
+LUCI_EDITION="25.12"
+SOURCE="Immortalwrt"
+DEVICE_MODEL="jcg_q30-pro"
+FIRMWARE_SUFFIX=".itb"
+TARGET_BOARD="mediatek"
+GITHUB_PROXY="https://ghfast.top"
+RELEASE_DOWNLOAD="https://github.com/shine85/AutoBuildImmortalWrt/releases/download/Update-mediatek-jcg_q30-pro"
+EOF2
+chmod 755 files/etc/openwrt_update
+cat files/etc/openwrt_update
+rm -rf /tmp/src-autoupdate
