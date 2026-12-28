@@ -28,8 +28,16 @@ fi
 grep -A2 "mediatek,nmbm" "$DTS"
 grep -B1 -A1 'label = "ubi"' "$DTS"
 
-# 2. Add Nikki feed (Mihomo transparent proxy, supports 25.12 / firewall4).
-if ! grep -q "^src-git nikki " feeds.conf.default; then
-  echo "src-git nikki https://github.com/nikkinikki-org/OpenWrt-nikki.git;main" >> feeds.conf.default
-fi
+# 2. Add Nikki + PassWall2 feeds (fei's 23.05 default proxy plugins).
+for feed in \
+  "src-git nikki https://github.com/nikkinikki-org/OpenWrt-nikki.git;main" \
+  "src-git passwall_packages https://github.com/xiaorouji/openwrt-passwall-packages.git;main" \
+  "src-git passwall2 https://github.com/xiaorouji/openwrt-passwall2.git;main"; do
+  name=$(echo "$feed" | awk '{print $2}')
+  grep -q "^src-git $name " feeds.conf.default || echo "$feed" >> feeds.conf.default
+done
 cat feeds.conf.default
+
+# 3. KuCat theme + config (fei's 23.05 default theme, sirpdboy, master = latest LuCI).
+[ -d package/luci-theme-kucat ] || git clone --depth=1 https://github.com/sirpdboy/luci-theme-kucat.git package/luci-theme-kucat
+[ -d package/luci-app-kucat-config ] || git clone --depth=1 https://github.com/sirpdboy/luci-app-kucat-config.git package/luci-app-kucat-config
