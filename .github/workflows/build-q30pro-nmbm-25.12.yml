@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-    group: build-q30pro-nmbm-25.12
+  group: build-q30pro-nmbm-25.12
   cancel-in-progress: false
 
 jobs:
