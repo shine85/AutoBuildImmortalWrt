@@ -136,14 +136,6 @@ jobs:
           cp release-body.md out/release-body.md
           cat release-body.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Clean old AutoUpdate assets
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release view "$UPDATE_TAG" --json assets --jq '.assets[].name' 2>/dev/null | while read -r a; do
-            case "$a" in *.itb) gh release delete-asset "$UPDATE_TAG" "$a" -y ;; esac
-          done || true
-
       - name: Publish AutoUpdate channel
         uses: softprops/action-gh-release@v3
         with:
@@ -157,11 +149,51 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Upload AutoUpdate zzz_api
+      - name: Verify uploaded firmware before cleanup
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          local_file="$GITHUB_WORKSPACE/autoupdate-dist/$AUTOUPDATE_FILE"
+          expected_sha=$(sha256sum "$local_file" | cut -d ' ' -f 1)
+          verify_dir=$(mktemp -d)
+          trap 'rm -rf "$verify_dir"' EXIT
+          gh release download "$UPDATE_TAG" --pattern "$AUTOUPDATE_FILE" --dir "$verify_dir"
+          actual_sha=$(sha256sum "$verify_dir/$AUTOUPDATE_FILE" | cut -d ' ' -f 1)
+          if [[ "$actual_sha" != "$expected_sha" ]]; then
+            echo "::error::远端新固件 SHA256 不匹配，保留所有旧资产。"
+            exit 1
+          fi
+          echo "远端固件已回读校验 SHA256=$actual_sha"
+
+      - name: Publish and verify AutoUpdate index before cleanup
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash "$GITHUB_WORKSPACE/shell/publish-autoupdate.sh" index
+        run: bash "$GITHUB_WORKSPACE/shell/publish-autoupdate.sh" index-q30
+
+      - name: Clean previous AutoUpdate firmware assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release view "$UPDATE_TAG" --json assets --jq '.assets[].name' \
+            | while IFS= read -r asset; do
+                case "$asset" in
+                  *.itb)
+                    if [[ "$asset" != "$AUTOUPDATE_FILE" ]]; then
+                      gh release delete-asset "$UPDATE_TAG" "$asset" --yes
+                      echo "已清理旧固件 $asset"
+                    fi
+                    ;;
+                esac
+              done
+
+      - name: Refresh and verify AutoUpdate index after cleanup
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash "$GITHUB_WORKSPACE/shell/publish-autoupdate.sh" index-q30
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
