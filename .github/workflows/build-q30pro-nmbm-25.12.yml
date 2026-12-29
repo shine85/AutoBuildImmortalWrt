@@ -1,15 +1,16 @@
 name: Build Q30 Pro NMBM 25.12
 
 # JCG Q30 Pro + hanwckf U-Boot (NMBM, ubi 113152k) source build.
-# Manual trigger only; does not interfere with scheduled ImageBuilder workflows.
 
 on:
+  schedule:
+    - cron: "20 09 * * 6"  # UTC 周六 09:20，北京时间周六 17:20
   workflow_dispatch:
     inputs:
       chasey_ref:
-        description: "chasey-dev/immortalwrt-mt798x-rebase commit or branch"
-        required: true
-        default: "0d8b624d6d33f7ba371086734201870839bef5de"
+        description: "chasey 源码提交或分支，留空使用与定时任务相同的固定提交"
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -42,10 +43,12 @@ jobs:
             device-tree-compiler u-boot-tools
 
       - name: Clone chasey source (pinned)
+        env:
+          CHASEY_REF: ${{ inputs.chasey_ref || '0d8b624d6d33f7ba371086734201870839bef5de' }}
         run: |
           git clone https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git src
           cd src
-          git checkout "${{ inputs.chasey_ref }}"
+          git checkout "$CHASEY_REF"
           git rev-parse HEAD
 
       - name: Set AutoUpdate timestamp
@@ -104,32 +107,52 @@ jobs:
           fi
           mkdir -p "$GITHUB_WORKSPACE/out"
           cp "$ITB" "$GITHUB_WORKSPACE/out/"
-          cp bin/targets/mediatek/filogic/*.manifest "$GITHUB_WORKSPACE/out/" || true
+          cp bin/targets/mediatek/filogic/*.manifest "$GITHUB_WORKSPACE/out/"
           cd "$GITHUB_WORKSPACE/out"
           sha256sum *.itb | tee sha256sums.txt
           ls -lah
 
       - name: Prepare AutoUpdate release asset (.itb)
+        env:
+          PROFILE: jcg_q30-pro
+          LUCI_EDITION: "25.12"
+          TARGET_BOARD: mediatek
         run: |
-          export TARGET_DIR="$GITHUB_WORKSPACE/src/bin/targets/mediatek/filogic"
-          export PROFILE="jcg_q30-pro"
-          export LUCI_EDITION="25.12"
-          export TARGET_BOARD="mediatek"
+          export TARGET_DIR="$GITHUB_WORKSPACE/out"
           bash "$GITHUB_WORKSPACE/shell/publish-autoupdate.sh" prepare
+          printf 'PROFILE=%s\nLUCI_EDITION=%s\n' "$PROFILE" "$LUCI_EDITION" >> "$GITHUB_ENV"
           ls -lah "$GITHUB_WORKSPACE/autoupdate-dist"
+
+      - name: Generate release notes from the firmware manifest
+        env:
+          TARGET_DIR: ${{ github.workspace }}/out
+        run: |
+          : "${UPDATE_TAG:?缺少在线升级通道}"
+          Q30_SOURCE_COMMIT=$(git -C src rev-parse HEAD)
+          export Q30_SOURCE_COMMIT
+          # 本机型沿用 config_generate 的 LAN 默认值，说明生成器按 /24 计算网段。
+          defaults=src/package/base-files/files/bin/config_generate
+          grep -Fq 'netm=${netmask:-"255.255.255.0"}' "$defaults"
+          CUSTOM_ROUTER_IP=$(sed -nE 's/^[[:space:]]*lan\) ipad=\$\{ipaddr:-"([0-9.]+)"\}.*/\1/p' "$defaults")
+          export CUSTOM_ROUTER_IP
+          node shell/describe-release.cjs
+          cp release-body.md out/release-body.md
+          cat release-body.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Clean old AutoUpdate assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view Update-mediatek-jcg_q30-pro --json assets --jq '.assets[].name' 2>/dev/null | while read -r a; do
-            case "$a" in *.itb) gh release delete-asset Update-mediatek-jcg_q30-pro "$a" -y ;; esac
+          gh release view "$UPDATE_TAG" --json assets --jq '.assets[].name' 2>/dev/null | while read -r a; do
+            case "$a" in *.itb) gh release delete-asset "$UPDATE_TAG" "$a" -y ;; esac
           done || true
+
       - name: Publish AutoUpdate channel
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: Update-mediatek-jcg_q30-pro
+          tag_name: ${{ env.UPDATE_TAG }}
           name: AutoUpdate jcg_q30-pro 25.12
+          body_path: ${{ github.workspace }}/release-body.md
           make_latest: false
           files: |
             ${{ github.workspace }}/autoupdate-dist/*.itb
@@ -141,7 +164,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          UPDATE_TAG: Update-mediatek-jcg_q30-pro
         run: bash "$GITHUB_WORKSPACE/shell/publish-autoupdate.sh" index
 
       - name: Upload artifact

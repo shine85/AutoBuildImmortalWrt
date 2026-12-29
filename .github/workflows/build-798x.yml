@@ -519,9 +519,6 @@ on:
         description: "宽带密码 (若启用PPPoE)"
         required: false
 
-  schedule:
-    - cron: "20 09 * * 6"  # 北京时间每周六 09:20 编译
-
 permissions:
   contents: write
 
@@ -535,7 +532,6 @@ jobs:
 
       - name: Initialize Environment Variables
         run: |
-          # 定时任务触发时 github.event.inputs 为空，回落到 798x 默认值
           echo "PROFILE=${{ github.event.inputs.profile || 'jcg_q30-ubootmod' }}" >> $GITHUB_ENV
           echo "CUSTOM_ROUTER_IP=${{ github.event.inputs.custom_router_ip || '192.168.99.1' }}" >> $GITHUB_ENV
           echo "ENABLE_STORE=${{ github.event.inputs.enable_store || 'false' }}" >> $GITHUB_ENV

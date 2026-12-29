@@ -48,7 +48,7 @@ function beijingTime(now) {
 }
 
 function yesNo(value, yes = '已集成', no = '未集成') {
-  return value === 'yes' || value === 'true' ? yes : no;
+  return value === true || value === 'yes' || value === 'true' ? yes : no;
 }
 
 function findManifest(directory) {
@@ -67,6 +67,10 @@ function describe(env = process.env, now = new Date()) {
   const names = parseManifest(fs.readFileSync(findManifest(directory), 'utf8'));
   const apps = collect(names, 'luci-app-');
   const themes = collect(names, 'luci-theme-');
+  const source = env.Q30_SOURCE_COMMIT;
+  const build = source
+    ? '| 源码编译 | [chasey-dev/immortalwrt-mt798x-rebase @ ' + source.slice(0, 12) + '](https://github.com/chasey-dev/immortalwrt-mt798x-rebase/commit/' + source + ') |'
+    : '| ImageBuilder | `' + (env.BUILD_TAG || '未知') + '` |';
   const body = [
     '编译时间：' + beijingTime(now),
     '',
@@ -76,10 +80,10 @@ function describe(env = process.env, now = new Date()) {
     '| 默认管理地址 | `' + network.address + '` |',
     '| 默认网关 | `' + network.gateway + '` |',
     '| 编译配置 | `' + profile + '` |',
-    '| ImageBuilder | `' + (env.BUILD_TAG || '未知') + '` |',
+    build,
     '| LuCI 版本 | `' + (env.LUCI_EDITION || '未知') + '` |',
-    '| Docker | ' + yesNo(env.INCLUDE_DOCKER) + ' |',
-    '| iStore | ' + yesNo(env.ENABLE_STORE) + ' |',
+    '| Docker | ' + yesNo(source ? names.includes('dockerd') : env.INCLUDE_DOCKER) + ' |',
+    '| iStore | ' + yesNo(source ? names.includes('luci-app-store') : env.ENABLE_STORE) + ' |',
     '| 在线升级通道 | `' + (env.UPDATE_TAG || '未发布') + '` |',
     '',
     '**已编入固件的 LuCI 插件（' + apps.length + ' 项）**',
@@ -90,7 +94,17 @@ function describe(env = process.env, now = new Date()) {
     '',
     ...(themes.length ? themes.map(name => '- `' + name + '`') : ['未编入 LuCI 主题。']),
     '',
-    '用户名 `root`，密码：无。默认定时升级关闭，可在「系统 → AutoUpdate」打开；SSH 可用 `AutoUpdate` 检测、`AutoUpdate -u` 保留配置升级。',
+    ...(source ? [
+      'AutoUpdate 随固件单独安装，未计入上方插件数量。建议保持路由器定时升级关闭。',
+      '',
+      '**适用机型**　JCG Q30 Pro，hanwckf U-Boot 固定分区版（NMBM，UBI 113152 KiB）。',
+      '',
+      '从 23.05 首次迁移前请备份配置，通过 U-Boot 的 `Firmware` 入口刷入。首次迁移会清空原设置，请勿恢复旧版整机备份。',
+      '',
+      '首次登录使用 `root`，默认无密码。请先设置管理密码和无线加密。',
+    ] : [
+      '用户名 `root`，密码：无。默认定时升级关闭，可在「系统 → AutoUpdate」打开；SSH 可用 `AutoUpdate` 检测、`AutoUpdate -u` 保留配置升级。',
+    ]),
     '',
   ].join('\n');
   return {
@@ -110,6 +124,7 @@ function selfTest() {
     'luci-theme-argon - 1',
     'luci-theme-kucat - 1',
     'wget-ssl - 1',
+    'dockerd - 1',
     '',
   ].join('\n'));
   const result = describe({
@@ -123,7 +138,25 @@ function selfTest() {
     UPDATE_TAG: 'Update-mediatek-jcg_q30-ubootmod',
     TARGET_BOARD: 'mediatek',
   }, new Date('2026-09-20T13:27:17Z'));
+  const source = describe({
+    TARGET_DIR: dir,
+    PROFILE: 'jcg_q30-pro',
+    CUSTOM_ROUTER_IP: '192.168.1.1',
+    LUCI_EDITION: '25.12',
+    UPDATE_TAG: 'Update-mediatek-jcg_q30-pro',
+    Q30_SOURCE_COMMIT: '0123456789abcdef0123456789abcdef01234567',
+  }, new Date('2026-12-28T16:00:01Z'));
   const checks = [
+    source.body.includes('2026年12月29日 00:00:01（北京时间）'),
+    source.body.includes('| 网段 | `192.168.1.0/24` |'),
+    source.body.includes('0123456789ab'),
+    source.body.includes('| Docker | 已集成 |'),
+    source.body.includes('| iStore | 未集成 |'),
+    source.body.includes('**已编入固件的 LuCI 插件（3 项）**'),
+    source.body.includes('**主题（2 项）**'),
+    source.body.includes('113152'),
+    !source.body.includes('ImageBuilder'),
+    !source.body.includes('AutoUpdate -u'),
     result.body.includes('编译时间：2026年09月20日 21:27:17（北京时间）'),
     result.body.includes('| 网段 | `192.168.99.0/24` |'),
     result.body.includes('| 默认管理地址 | `192.168.99.1` |'),
@@ -137,7 +170,7 @@ function selfTest() {
   ];
   fs.rmSync(dir, { recursive: true, force: true });
   if (checks.some(ok => !ok)) {
-    console.error(result.body);
+    console.error(result.body, source.body);
     throw new Error('发行说明自检失败');
   }
   console.log('SELF_TEST_OK');
