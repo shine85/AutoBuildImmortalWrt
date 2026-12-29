@@ -9,6 +9,14 @@ Source build for JCG Q30 Pro running hanwckf bl-mt798x U-Boot
   Kernel already ships `CONFIG_MTD_NAND_MTK_BMT=y`; only DTS enablement was missing.
 - Config: `mt7981-ax3000.config` builds only `jcg_q30-pro`, default packages
   plus Nikki (`nikki`, `luci-app-nikki`, `luci-i18n-nikki-zh-cn`, mihomo-meta core).
+- Fresh installs and factory resets use `192.168.99.1/24`, `joey` (2.4 GHz) and
+  `joey-5G` (5 GHz) with WPA2/WPA3 mixed mode and AES. Each build generates
+  one public initial password for both bands. Check that build's release notes
+  or `release-body.md`. Set the admin password and change the Wi-Fi password
+  immediately. Upgrades that preserve settings keep your existing configuration.
+- `network-defaults.py` generates the first-boot files under `src/files/`.
+  Before publication it reads them back from the final FIT using `fdtget` and
+  `unsquashfs`. A mismatch stops publication before existing assets are removed.
 - Workflow: `.github/workflows/build-q30pro-nmbm-25.12.yml`, manual or every Saturday
   at 09:20 UTC (17:20 Beijing time). Leave `chasey_ref` blank to use the pinned
   revision. The previous 23.05.4 workflow remains available for manual builds.

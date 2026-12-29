@@ -40,7 +40,7 @@ jobs:
             gcc-multilib gettext git libncurses-dev libssl-dev \
             python3-setuptools rsync swig unzip zlib1g-dev file wget curl \
             libelf-dev autoconf automake libtool pkg-config ccache \
-            device-tree-compiler u-boot-tools
+            device-tree-compiler u-boot-tools squashfs-tools
 
       - name: Clone chasey source (pinned)
         env:
@@ -54,7 +54,7 @@ jobs:
       - name: Set AutoUpdate timestamp
         run: echo "AUTOUPDATE_TS=$(date +%s)" >> "$GITHUB_ENV"
 
-      - name: Patch DTS for NMBM, feeds and AutoUpdate overlay
+      - name: Prepare NMBM, LAN, Wi-Fi, feeds and AutoUpdate
         run: |
           cd src
           bash "$GITHUB_WORKSPACE/mediatek-filogic/q30pro-nmbm/prepare.sh"
@@ -98,6 +98,7 @@ jobs:
           ITB=$(ls bin/targets/mediatek/filogic/*jcg_q30-pro*squashfs-sysupgrade.itb)
           echo "ITB=$ITB"
           dumpimage -l "$ITB" || true
+          python3 "$GITHUB_WORKSPACE/mediatek-filogic/q30pro-nmbm/network-defaults.py" --verify "$ITB" >> "$GITHUB_ENV"
           grep -E "nikki|mihomo" bin/targets/mediatek/filogic/*.manifest
           themes=$(awk '$1 ~ /^luci-theme-/ { print $1 }' bin/targets/mediatek/filogic/*.manifest | LC_ALL=C sort -u)
           printf 'LuCI themes\n%s\n' "$themes"
@@ -130,11 +131,7 @@ jobs:
           : "${UPDATE_TAG:?缺少在线升级通道}"
           Q30_SOURCE_COMMIT=$(git -C src rev-parse HEAD)
           export Q30_SOURCE_COMMIT
-          # 本机型沿用 config_generate 的 LAN 默认值，说明生成器按 /24 计算网段。
-          defaults=src/package/base-files/files/bin/config_generate
-          grep -Fq 'netm=${netmask:-"255.255.255.0"}' "$defaults"
-          CUSTOM_ROUTER_IP=$(sed -nE 's/^[[:space:]]*lan\) ipad=\$\{ipaddr:-"([0-9.]+)"\}.*/\1/p' "$defaults")
-          export CUSTOM_ROUTER_IP
+          # LAN 和双频初始值来自上一步核验过的 .itb。
           node shell/describe-release.cjs
           cp release-body.md out/release-body.md
           cat release-body.md >> "$GITHUB_STEP_SUMMARY"

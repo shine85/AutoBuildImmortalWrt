@@ -28,6 +28,9 @@ fi
 grep -A2 "mediatek,nmbm" "$DTS"
 grep -B1 -A1 'label = "ubi"' "$DTS"
 
+# 只覆盖首启模板，保留升级时已存在的 network 和 wireless 配置。
+python3 "$(dirname "${BASH_SOURCE[0]}")/network-defaults.py"
+
 # 2. Add Nikki + PassWall2 feeds (fei's 23.05 default proxy plugins).
 for feed in \
   "src-git nikki https://github.com/nikkinikki-org/OpenWrt-nikki.git;main" \
